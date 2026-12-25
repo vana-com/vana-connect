@@ -17,7 +17,7 @@ const BUILDER_REGISTRATION_TYPES = {
   ],
 } as const;
 
-const GATEWAY_URL = "https://data-gateway.vana.org";
+const GATEWAY_URL = "https://dp-rpc.vana.org";
 
 export type RegisterBuilderErrorCode =
   | "ALREADY_REGISTERED"

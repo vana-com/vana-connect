@@ -17,15 +17,13 @@
 
 import type { Address, Hex } from "viem";
 import { signTypedDataWithEmbeddedWallet } from "@/lib/privy-signer";
+import { VANA_NETWORK } from "./vana-network";
 
 const SERVERS_DOMAIN = {
   name: "Vana Data Portability",
   version: "1",
-  chainId: BigInt(
-    process.env.NEXT_PUBLIC_VANA_CHAIN_ID ?? process.env.VANA_CHAIN_ID ?? 1480,
-  ),
-  verifyingContract: (process.env.DATA_PORTABILITY_SERVER_CONTRACT ??
-    "0x0000000000000000000000000000000000000000") as Address,
+  chainId: BigInt(VANA_NETWORK.chainId),
+  verifyingContract: VANA_NETWORK.serversContract as Address,
 } as const;
 
 const SERVER_REGISTRATION_TYPES = {
@@ -36,9 +34,6 @@ const SERVER_REGISTRATION_TYPES = {
     { name: "serverUrl", type: "string" },
   ],
 } as const;
-
-const GATEWAY_URL =
-  process.env.DATA_GATEWAY_URL ?? "https://data-gateway.vana.org";
 
 export type RegisterServerErrorCode =
   | "ALREADY_REGISTERED"
@@ -160,7 +155,7 @@ export async function registerServerOnChain(
 
   // 4. POST to gateway /v1/servers
   try {
-    const res = await fetch(`${GATEWAY_URL}/v1/servers`, {
+    const res = await fetch(`${VANA_NETWORK.gatewayUrl}/v1/servers`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

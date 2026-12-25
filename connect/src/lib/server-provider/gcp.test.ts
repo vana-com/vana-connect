@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GCPProvider } from "./gcp";
 
 const cloud = vi.hoisted(() => ({
+  insertInstance: vi.fn(),
   deleteInstance: vi.fn(),
   deleteDisk: vi.fn(),
   getOperation: vi.fn(),
@@ -10,6 +11,7 @@ const cloud = vi.hoisted(() => ({
 
 vi.mock("@google-cloud/compute", () => ({
   InstancesClient: class {
+    insert = cloud.insertInstance;
     delete = cloud.deleteInstance;
   },
   DisksClient: class {
@@ -21,6 +23,7 @@ vi.mock("@google-cloud/compute", () => ({
 }));
 
 beforeEach(() => {
+  cloud.insertInstance.mockReset().mockResolvedValue([{}]);
   cloud.deleteInstance
     .mockReset()
     .mockResolvedValue([{ latestResponse: { status: "DONE" } }]);
@@ -40,6 +43,40 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+});
+
+it("gives a new server its Gateway before the first start, and one exact image", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) =>
+      Response.json({
+        success: true,
+        result: url.endsWith("/token") ? "test-token" : { id: "test-id" },
+      }),
+    ),
+  );
+
+  await new GCPProvider().provision({
+    serverId: "test-server",
+    userId: "test-user",
+    masterKeySignature: "0x00",
+    ownerAddress: "0x0000000000000000000000000000000000000001",
+  });
+
+  const { instanceResource } = cloud.insertInstance.mock.calls[0][0];
+  const metadata = Object.fromEntries(
+    instanceResource.metadata.items.map(
+      (item: { key: string; value: string }) => [item.key, item.value],
+    ),
+  );
+  expect(JSON.parse(metadata["server-config"])).toEqual({
+    gateway: { url: "https://dp-rpc.vana.org", chainId: 1480 },
+  });
+  const script: string = metadata["startup-script"];
+  const configAt = script.indexOf("attributes/server-config");
+  expect(configAt).toBeGreaterThan(-1);
+  expect(configAt).toBeLessThan(script.indexOf("chown -R 100:100"));
+  expect(metadata["container-image"]).toMatch(/:[0-9a-f]{40}$/);
 });
 
 const handles = { tunnelId: "test-tunnel", dnsRecordId: "test-record" };

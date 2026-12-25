@@ -5,6 +5,7 @@ import {
   ZoneOperationsClient,
 } from "@google-cloud/compute";
 import type { ServerProvider, ServerState, ServerStatus } from "./types";
+import { VANA_NETWORK } from "./vana-network";
 
 type Instance = protos.google.cloud.compute.v1.IInstance;
 type ComputeOperation = protos.google.cloud.compute.v1.IOperation;
@@ -26,8 +27,10 @@ const GCP_NETWORK = process.env.GCP_NETWORK ?? "default";
 const GCP_SUBNET = process.env.GCP_SUBNET ?? "";
 const GCP_SERVICE_ACCOUNT_EMAIL = process.env.GCP_SERVICE_ACCOUNT_EMAIL ?? "";
 
+// One exact build (personal-server-ts v1.77.1), so a server release reaches new
+// hosted servers only by a change here.
 const PS_CONTAINER_IMAGE =
-  process.env.PS_CONTAINER_IMAGE ?? "ghcr.io/vana-com/personal-server:latest";
+  "vanaorg/personal-server:01927ec95556591b92e5d391b20a515ea699b38e";
 
 const MYVANA_DOMAIN = "myvana.app";
 
@@ -271,6 +274,12 @@ if [ -n "$DATA_DISK" ]; then
   mount "$DATA_DISK" "$DATA_DIR" || true
 fi
 
+# First start only: later the file holds the server's own settings
+if [ ! -f "$DATA_DIR/config.json" ]; then
+  curl -sf -H "Metadata-Flavor: Google" -o "$DATA_DIR/config.json" \\
+    http://metadata.google.internal/computeMetadata/v1/instance/attributes/server-config
+fi
+
 # Fix ownership for non-root container user (uid 100 = vana)
 chown -R 100:100 "$DATA_DIR"
 
@@ -425,6 +434,15 @@ export class GCPProvider implements ServerProvider {
               value: `https://${params.userId}.${MYVANA_DOMAIN}`,
             },
             { key: "container-image", value: PS_CONTAINER_IMAGE },
+            {
+              key: "server-config",
+              value: JSON.stringify({
+                gateway: {
+                  url: VANA_NETWORK.gatewayUrl,
+                  chainId: VANA_NETWORK.chainId,
+                },
+              }),
+            },
             { key: "tunnel-token", value: tunnel.tunnelToken },
             ...(params.psAccessToken
               ? [{ key: "ps-access-token", value: params.psAccessToken }]
